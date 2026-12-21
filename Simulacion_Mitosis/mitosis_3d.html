@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Simulación 3D de Mitosis — Xenovia</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    html, body { height: 100%; }
+    body {
+      background: #060b16; color: #e2e8f0;
+      min-height: 100vh; height: 100dvh;
+      display: flex; overflow: hidden;
+    }
+    #viewport {
+      flex: 1; min-width: 0; min-height: 0;
+      position: relative; touch-action: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    /* Cabecera superior con Logo Xenovia */
+    #brand-header {
+      position: absolute; top: 14px; left: 14px; max-width: 420px;
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(12, 20, 38, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 14px; padding: 7px 14px; z-index: 12;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    #brand-logo {
+      height: 36px; width: auto; max-width: 210px; flex-shrink: 0;
+      object-fit: contain; border-radius: 8px;
+      background: rgba(248, 250, 252, 0.96); padding: 3px 9px; display: none;
+    }
+    #brand-fallback {
+      height: 36px; padding: 0 12px; border-radius: 8px;
+      background: linear-gradient(135deg, #0ea5e9, #1d4ed8);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 14px; color: #fff; letter-spacing: 0.8px;
+    }
+    #brand-text small { display: block; font-size: 11px; color: #94a3b8; }
+
+    /* Botón superior derecho */
+    #top-actions {
+      position: absolute; top: 14px; right: 14px;
+      display: flex; gap: 8px; z-index: 12;
+    }
+    .icon-btn {
+      background: rgba(12, 20, 38, 0.88); color: #e2e8f0;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 10px; padding: 9px 13px; cursor: pointer;
+      font-size: 12px; font-weight: 600; white-space: nowrap;
+    }
+    .icon-btn:hover { border-color: #38bdf8; background: rgba(14, 165, 233, 0.16); }
+
+    /* Panel lateral */
+    #sidebar {
+      width: 345px; flex-shrink: 0;
+      background: rgba(12, 20, 38, 0.96);
+      border-left: 1px solid rgba(56, 189, 248, 0.2);
+      padding: 20px; display: flex; flex-direction: column; gap: 14px;
+      z-index: 10; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    }
+    .badge {
+      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      background: rgba(14, 165, 233, 0.18); color: #38bdf8;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.6px;
+    }
+    h1 { font-size: 22px; color: #f8fafc; margin-top: 6px; }
+    .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .meta-box {
+      background: rgba(30, 41, 59, 0.85); padding: 10px; border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.15);
+    }
+    .meta-box small { display: block; color: #94a3b8; font-size: 11px; }
+    .meta-box strong { font-size: 13px; color: #e2e8f0; }
+    #desc { font-size: 13.5px; line-height: 1.55; color: #cbd5e1; }
+    .key-box {
+      background: rgba(14, 165, 233, 0.1);
+      border-left: 3px solid #38bdf8;
+      border-radius: 8px; padding: 10px 12px;
+      font-size: 12.5px; color: #e0f2fe; line-height: 1.45;
+    }
+
+    /* Espacio para GIF */
+    #media-slot {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px dashed rgba(56, 189, 248, 0.35);
+      border-radius: 12px; padding: 10px;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    #extra-gif {
+      width: 100%; max-height: 135px; object-fit: contain;
+      border-radius: 8px; display: none;
+    }
+    #gif-placeholder {
+      font-size: 11.5px; color: #94a3b8; text-align: center; padding: 8px 6px;
+    }
+
+    .toggles { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+    .toggle-btn {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(30, 41, 59, 0.75); color: #e2e8f0; cursor: pointer; font-size: 13px;
+    }
+    .toggle-btn.active { border-color: #38bdf8; background: rgba(14, 165, 233, 0.18); }
+
+    /* Controles inferiores */
+    #controls {
+      position: absolute; bottom: 14px; left: 14px; right: 14px;
+      background: rgba(12, 20, 38, 0.92); border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 14px; padding: 12px 16px;
+      display: flex; flex-direction: column; gap: 10px; z-index: 10;
+    }
+    .ctrl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    button.btn {
+      background: #1e293b; color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+    }
+    button.btn.primary { background: #0284c7; border-color: #38bdf8; }
+    select {
+      background: #1e293b; color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 6px 10px; border-radius: 8px; font-size: 13px;
+    }
+    input[type="range"] { flex: 1; min-width: 140px; accent-color: #38bdf8; cursor: pointer; }
+
+    .stage-buttons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+    .stage-btn {
+      background: rgba(30, 41, 59, 0.78); color: #94a3b8;
+      border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 8px;
+      padding: 7px 4px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .stage-btn.active {
+      background: rgba(14, 165, 233, 0.24); color: #f8fafc; border-color: #38bdf8;
+    }
+
+    .label-3d {
+      position: absolute; transform: translate(-50%, -50%);
+      background: rgba(6, 11, 22, 0.88); color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.55); border-radius: 6px;
+      padding: 3px 8px; font-size: 11px; pointer-events: none; white-space: nowrap;
+      will-change: left, top;
+    }
+
+    body.pseudo-fs #sidebar { display: none !important; }
+    body.pseudo-fs #viewport { height: 100dvh !important; width: 100vw !important; }
+
+    /* Adaptación móvil y tablets */
+    @media (max-width: 900px) {
+      html, body {
+        height: auto !important;
+        min-height: 100dvh !important;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+      }
+      body { flex-direction: column !important; }
+      #viewport {
+        position: relative !important;
+        flex: none !important;
+        width: 100% !important;
+        height: 58dvh !important;
+        min-height: 350px !important;
+        overflow: hidden !important;
+      }
+      #sidebar {
+        position: relative !important;
+        width: 100% !important;
+        flex: none !important;
+        height: auto !important;
+        overflow: visible !important;
+        border-left: none !important;
+        border-top: 1px solid rgba(56, 189, 248, 0.22) !important;
+        padding: 14px !important;
+        gap: 10px !important;
+      }
+      #brand-header { top: 8px !important; left: 8px !important; padding: 4px 8px !important; max-width: 130px !important; }
+      #brand-logo { height: 26px !important; max-width: 105px !important; }
+      #brand-fallback { height: 26px !important; font-size: 11px !important; padding: 0 8px !important; }
+      #brand-text { display: none !important; }
+      #top-actions { top: 8px !important; right: 8px !important; }
+      .icon-btn { padding: 6px 9px !important; font-size: 11px !important; }
+      #controls { bottom: 8px !important; left: 8px !important; right: 8px !important; padding: 8px !important; gap: 6px !important; }
+      button.btn { padding: 6px 10px !important; font-size: 12px !important; }
+      .ctrl-row { gap: 6px !important; }
+      .ctrl-row input[type="range"] { flex-basis: 100% !important; min-width: 0 !important; }
+      .stage-buttons { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+      .stage-buttons .stage-btn:nth-child(4) { grid-column: span 2 !important; }
+      .label-3d { font-size: 10px !important; padding: 2px 6px !important; }
+      .toggles { margin-top: 4px !important; }
+    }
+  </style>
+  <script>
+    window.addEventListener('error', (e) => {
+      if (document.getElementById('err-banner')) return;
+      const box = document.createElement('div');
+      box.id = 'err-banner';
+      box.style.cssText = 'position:fixed;bottom:8px;left:8px;right:8px;z-index:9999;background:#1e1b4b;color:#fef08a;padding:10px 14px;border-radius:10px;font-family:monospace;font-size:12px;border:1px solid #facc15;';
+      box.textContent = 'Error en simulación: ' + (e.message || e.filename || 'revisa consola F12');
+      document.body?.appendChild(box);
+    });
+  </script>
+</head>
+<body>
+  <div id="viewport">
+    <div id="brand-header">
+      <img id="brand-logo" alt="Xenovia" />
+      <div id="brand-fallback">XENOVIA</div>
+      <div id="brand-text">
+        <small>Arrastra para girar · Rueda para zoom</small>
+      </div>
+    </div>
+
+    <div id="top-actions">
+      <button id="fsBtn" class="icon-btn">⛶ Pantalla completa</button>
+    </div>
+
+    <div id="labels-layer"></div>
+
+    <div id="controls">
+      <div class="ctrl-row">
+        <button id="playBtn" class="btn primary">Reproducir</button>
+        <button id="resetBtn" class="btn">Reiniciar</button>
+        <select id="speedSel" title="Velocidad">
+          <option value="0.5">0.5x</option>
+          <option value="1" selected>1x</option>
+          <option value="1.5">1.5x</option>
+          <option value="2">2x</option>
+        </select>
+        <input id="slider" type="range" min="0" max="4" step="0.005" value="0" />
+      </div>
+      <div class="stage-buttons" id="stageButtons">
+        <button class="stage-btn active" data-stage="0">Profase</button>
+        <button class="stage-btn" data-stage="1">Metafase</button>
+        <button class="stage-btn" data-stage="2">Anafase</button>
+        <button class="stage-btn" data-stage="3">Telofase</button>
+        <button class="stage-btn" data-stage="4">Citocinesis</button>
+      </div>
+    </div>
+  </div>
+
+  <aside id="sidebar">
+    <div>
+      <span class="badge">DIVISIÓN CELULAR · MITOSIS</span>
+      <h1 id="stageTitle">Profase</h1>
+    </div>
+    <div class="meta">
+      <div class="meta-box">
+        <small>Ploidía</small>
+        <strong id="ploidyVal">2n (diploide)</strong>
+      </div>
+      <div class="meta-box">
+        <small>Cromosomas</small>
+        <strong id="dnaVal">Condensados (X)</strong>
+      </div>
+    </div>
+    <p id="desc"></p>
+    <div class="key-box" id="keyPoint"></div>
+
+    <div id="media-slot">
+      <img id="extra-gif" alt="Apoyo visual de la fase" />
+      <div id="gif-placeholder">
+        GIF opcional: coloca <strong>extra-xenovia.gif</strong> junto al HTML.
+      </div>
+    </div>
+
+    <div class="toggles">
+      <button id="toggleSpindle" class="toggle-btn active">
+        <span>Fibras del huso</span><strong id="spindleState">ON</strong>
+      </button>
+      <button id="toggleLabels" class="toggle-btn active">
+        <span>Etiquetas 3D</span><strong id="labelsState">ON</strong>
+      </button>
+    </div>
+  </aside>
+
+  <script>
+    function loadLocalWithFallback(imgId, candidates, fallbackId, fallbackDisplay) {
+      const img = document.getElementById(imgId);
+      if (!img) return;
+      let idx = 0;
+      const tryNext = () => {
+        if (idx >= candidates.length) {
+          img.style.display = 'none';
+          const fb = document.getElementById(fallbackId);
+          if (fb) fb.style.display = fallbackDisplay;
+          return;
+        }
+        img.onerror = () => { idx++; tryNext(); };
+        img.onload = () => {
+          img.style.display = 'block';
+          const fb = document.getElementById(fallbackId);
+          if (fb) fb.style.display = 'none';
+        };
+        img.src = candidates[idx];
+      };
+      tryNext();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadLocalWithFallback(
+        'brand-logo',
+        ['logo-xenovia.jpeg', 'logo-xenovia.jpeg.jpeg', 'Xenovia y haciosados.jpeg', 'logo-xenovia.png'],
+        'brand-fallback',
+        'flex'
+      );
+      loadLocalWithFallback(
+        'extra-gif',
+        ['extra-xenovia.gif', 'extra-xenovia.gif.gif', 'extra-xenovia.gif.jpg', 'extra-xenovia.webp'],
+        'gif-placeholder',
+        'block'
+      );
+    });
+  </script>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const stages = [
+      {
+        title: "Profase", ploidy: "2n (diploide)", dna: "Condensados (X)",
+        desc: "La cromatina se compacta en cromosomas visibles formados por dos cromátidas hermanas. Los centrosomas migran hacia los polos y la envoltura nuclear empieza a desintegrarse.",
+        key: "Dato clave: aparece el huso mitótico para guiar el movimiento cromosómico."
+      },
+      {
+        title: "Metafase", ploidy: "2n (diploide)", dna: "Alineados",
+        desc: "Los cromosomas alcanzan su máxima condensación y se alinean en el plano ecuatorial de la célula, sujetos por los microtúbulos del huso.",
+        key: "Dato clave: punto de control que asegura que cada cromosoma esté bien anclado."
+      },
+      {
+        title: "Anafase", ploidy: "4n (transitorio)", dna: "Separados",
+        desc: "Se rompe la cohesión entre cromátidas hermanas y cada una es arrastrada hacia polos opuestos, alargando ligeramente la célula.",
+        key: "Dato clave: garantiza que ambos polos reciban el mismo juego genético."
+      },
+      {
+        title: "Telofase", ploidy: "2n por núcleo", dna: "En polos",
+        desc: "Los cromosomas llegan a los polos, el huso se desmonta y se reorganizan dos envolturas nucleares mientras inicia el surco de división.",
+        key: "Dato clave: es prácticamente la inversa de la profase."
+      },
+      {
+        title: "Citocinesis", ploidy: "2n + 2n", dna: "2 células hijas",
+        desc: "Un anillo contráctil estrangula el citoplasma hasta separar por completo dos células hijas genéticamente idénticas.",
+        key: "Dato clave: cierra la fase M y deja listas las células para la interfase."
+      }
+    ];
+
+    const viewport = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060b16);
+
+    const camera = new THREE.PerspectiveCamera(45, Math.max(viewport.clientWidth, 1) / Math.max(viewport.clientHeight, 1), 0.1, 80);
+    camera.position.set(0, 1.2, 11.4);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    viewport.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.minDistance = 4;
+    controls.maxDistance = 20;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.78));
+    const keyLight = new THREE.DirectionalLight(0x38bdf8, 1.15);
+    keyLight.position.set(5, 6, 8);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x0ea5e9, 0.7);
+    rimLight.position.set(-6, -3, -5);
+    scene.add(rimLight);
+
+    const memGeo = new THREE.SphereGeometry(2.4, 26, 26);
+    const memMat = new THREE.MeshStandardMaterial({
+      color: 0x1d4ed8, transparent: true, opacity: 0.22,
+      roughness: 0.35, metalness: 0.08, depthWrite: false
+    });
+    const memL = new THREE.Mesh(memGeo, memMat);
+    const memR = new THREE.Mesh(memGeo, memMat);
+    scene.add(memL, memR);
+
+    const nucGeo = new THREE.SphereGeometry(1.25, 16, 16);
+    const nucMatL = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.25 });
+    const nucMatR = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.0 });
+    const nucL = new THREE.Mesh(nucGeo, nucMatL);
+    const nucR = new THREE.Mesh(nucGeo, nucMatR);
+    scene.add(nucL, nucR);
+
+    const centGeo = new THREE.SphereGeometry(0.19, 14, 14);
+    const centMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, roughness: 0.4 });
+    const centL = new THREE.Mesh(centGeo, centMat);
+    const centR = new THREE.Mesh(centGeo, centMat);
+    scene.add(centL, centR);
+
+    const ringGeo = new THREE.TorusGeometry(1.65, 0.06, 10, 36);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0 });
+    const cleavageRing = new THREE.Mesh(ringGeo, ringMat);
+    cleavageRing.rotation.y = Math.PI / 2;
+    cleavageRing.visible = false;
+    scene.add(cleavageRing);
+
+    const colors = [0x38bdf8, 0x2dd4bf, 0x60a5fa, 0xf59e0b];
+    const chromatids = [];
+    const baseOffsets = [
+      { y: 0.72, z: 0.22 }, { y: 0.22, z: -0.28 },
+      { y: -0.26, z: 0.24 }, { y: -0.74, z: -0.18 }
+    ];
+    const chrGeo = new THREE.CapsuleGeometry(0.1, 0.56, 6, 10);
+    for (let i = 0; i < 4; i++) {
+      const mat = new THREE.MeshStandardMaterial({ color: colors[i], roughness: 0.35, metalness: 0.1 });
+      const left = new THREE.Mesh(chrGeo, mat);
+      const right = new THREE.Mesh(chrGeo, mat);
+      scene.add(left, right);
+      chromatids.push({ left, right, base: baseOffsets[i] });
+    }
+
+    const spindleGroup = new THREE.Group();
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.5 });
+    const spindleLines = [];
+    for (let i = 0; i < 8; i++) {
+      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      const line = new THREE.Line(geo, lineMat);
+      spindleGroup.add(line);
+      spindleLines.push(line);
+    }
+    scene.add(spindleGroup);
+
+    const labelsLayer = document.getElementById('labels-layer');
+    const labelDefs = [
+      { text: 'Centrosoma', obj: centL, offset: new THREE.Vector3(-0.35, 0.75, 0), maxT: 3.4 },
+      { text: 'Cromosoma', obj: chromatids[0].left, offset: new THREE.Vector3(0, 0.85, 0), maxT: 3.4 },
+      { text: 'Surco de división', obj: cleavageRing, offset: new THREE.Vector3(0, 2.05, 0), minT: 2.35, maxT: 3.55 }
+    ];
+    labelDefs.forEach(d => {
+      const el = document.createElement('div');
+      el.className = 'label-3d';
+      el.textContent = d.text;
+      labelsLayer.appendChild(el);
+      d.el = el;
+    });
+
+    const elTitle = document.getElementById('stageTitle');
+    const elPloidy = document.getElementById('ploidyVal');
+    const elDna = document.getElementById('dnaVal');
+    const elDesc = document.getElementById('desc');
+    const elKey = document.getElementById('keyPoint');
+    const slider = document.getElementById('slider');
+    const playBtn = document.getElementById('playBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const speedSel = document.getElementById('speedSel');
+    const toggleSpindle = document.getElementById('toggleSpindle');
+    const toggleLabels = document.getElementById('toggleLabels');
+    const fsBtn = document.getElementById('fsBtn');
+    const stageBtns = Array.from(document.querySelectorAll('.stage-btn'));
+
+    let t = 0, lastStageIdx = -1, playing = false, showSpindle = true, showLabels = true;
+    const lerp = (a, b, f) => a + (b - a) * f;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const tmpVec = new THREE.Vector3();
+
+    function resizeRenderer() {
+      const w = Math.max(viewport.clientWidth, 1);
+      const h = Math.max(viewport.clientHeight, 1);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      camera.position.z = w < 640 ? 13.8 : 11.4;
+    }
+
+    function updateScene(val) {
+      const idx = Math.min(4, Math.floor(val + 0.35));
+      if (idx !== lastStageIdx) {
+        lastStageIdx = idx;
+        const st = stages[idx];
+        elTitle.textContent = st.title;
+        elPloidy.textContent = st.ploidy;
+        elDna.textContent = st.dna;
+        elDesc.textContent = st.desc;
+        elKey.textContent = st.key;
+        stageBtns.forEach((b, i) => b.classList.toggle('active', i === idx));
+      }
+
+      const split = clamp((val - 2.3) / 1.7, 0, 1);
+      const cellSepX = lerp(0, 3.25, split);
+
+      const memScale = lerp(1.0, 0.72, split);
+      memL.scale.set(lerp(1.0, 0.8, split), memScale, memScale);
+      memR.scale.set(lerp(1.0, 0.8, split), memScale, memScale);
+      memL.position.set(-cellSepX, 0, 0);
+      memR.position.set(cellSepX, 0, 0);
+
+      const poleX = val < 1 ? lerp(0.9, 3.2, val) : lerp(3.2, 4.55, clamp((val - 1) / 3, 0, 1));
+      const poleY = val < 1 ? lerp(1.55, 0, val) : lerp(0, 0.52, split);
+      centL.position.set(-poleX, poleY, 0.15);
+      centR.position.set(poleX, -poleY, 0.15);
+
+      const nucFadeOut = 1 - clamp(val / 0.85, 0, 1);
+      const nucFadeIn = clamp((val - 2.65) / 1.05, 0, 1);
+      const nucScale = lerp(1.0, 0.64, clamp((val - 2.2) / 1.8, 0, 1));
+      nucL.position.set(nucFadeIn > nucFadeOut ? -cellSepX : 0, 0, 0);
+      nucR.position.set(cellSepX, 0, 0);
+      nucL.scale.setScalar(nucFadeIn > nucFadeOut ? nucScale : 1.0);
+      nucR.scale.setScalar(nucScale);
+      nucMatL.opacity = Math.max(nucFadeOut * 0.32, nucFadeIn * 0.14);
+      nucMatR.opacity = nucFadeIn * 0.14;
+      nucL.visible = nucMatL.opacity > 0.02;
+      nucR.visible = nucMatR.opacity > 0.02;
+
+      const ringProgress = clamp((val - 2.35) / 1.35, 0, 1);
+      const ringActive = val > 2.35 && val < 3.7;
+      cleavageRing.visible = ringActive;
+      if (ringActive) {
+        ringMat.opacity = Math.sin(ringProgress * Math.PI) * 0.85;
+        cleavageRing.scale.setScalar(lerp(1.05, 0.35, ringProgress));
+      }
+
+      const align = clamp(val / 1, 0, 1);
+      const sep = clamp((val - 1.15) / 1.35, 0, 1);
+      const spindleVisible = showSpindle && val > 0.35 && val < 3.35;
+      spindleGroup.visible = spindleVisible;
+
+      for (let i = 0; i < chromatids.length; i++) {
+        const c = chromatids[i];
+        const y = lerp(c.base.y * 1.05, c.base.y * 0.72, align);
+        const z = c.base.z * (1 - split * 0.45);
+        const spreadX = lerp(0.06, 2.25, sep) + split * 0.95;
+        const tilt = lerp(0.45, 0.08, align) * (1 - sep * 0.5);
+
+        c.left.position.set(-spreadX, y, z);
+        c.right.position.set(spreadX, y, z);
+        c.left.rotation.z = tilt;
+        c.right.rotation.z = -tilt;
+
+        if (spindleVisible) {
+          const lPos = spindleLines[i * 2].geometry.attributes.position;
+          lPos.setXYZ(0, centL.position.x, centL.position.y, centL.position.z);
+          lPos.setXYZ(1, c.left.position.x, c.left.position.y, c.left.position.z);
+          lPos.needsUpdate = true;
+
+          const rPos = spindleLines[i * 2 + 1].geometry.attributes.position;
+          rPos.setXYZ(0, centR.position.x, centR.position.y, centR.position.z);
+          rPos.setXYZ(1, c.right.position.x, c.right.position.y, c.right.position.z);
+          rPos.needsUpdate = true;
+        }
+      }
+    }
+
+    function updateLabels() {
+      if (!showLabels) return;
+      const w = viewport.clientWidth, h = viewport.clientHeight;
+      const bottomPad = window.innerWidth <= 900 ? 155 : 112;
+      for (let i = 0; i < labelDefs.length; i++) {
+        const d = labelDefs[i];
+        const inRange = (d.minT === undefined || t >= d.minT) && (d.maxT === undefined || t <= d.maxT);
+        if (!inRange) { d.el.style.display = 'none'; continue; }
+        tmpVec.copy(d.obj.position).add(d.offset).project(camera);
+        if (tmpVec.z > 1) { d.el.style.display = 'none'; continue; }
+        d.el.style.display = 'block';
+        d.el.style.left = clamp((tmpVec.x * 0.5 + 0.5) * w, 54, w - 54) + 'px';
+        d.el.style.top = clamp((-tmpVec.y * 0.5 + 0.5) * h, 62, h - bottomPad) + 'px';
+      }
+    }
+
+    slider.addEventListener('input', () => { t = parseFloat(slider.value); updateScene(t); });
+    stageBtns.forEach(btn => btn.addEventListener('click', () => { t = parseFloat(btn.dataset.stage); slider.value = t; updateScene(t); }));
+    playBtn.addEventListener('click', () => { playing = !playing; playBtn.textContent = playing ? 'Pausar' : 'Reproducir'; });
+    resetBtn.addEventListener('click', () => { playing = false; t = 0; slider.value = 0; playBtn.textContent = 'Reproducir'; updateScene(0); });
+    toggleSpindle.addEventListener('click', () => {
+      showSpindle = !showSpindle;
+      toggleSpindle.classList.toggle('active', showSpindle);
+      document.getElementById('spindleState').textContent = showSpindle ? 'ON' : 'OFF';
+      updateScene(t);
+    });
+    toggleLabels.addEventListener('click', () => {
+      showLabels = !showLabels;
+      toggleLabels.classList.toggle('active', showLabels);
+      document.getElementById('labelsState').textContent = showLabels ? 'ON' : 'OFF';
+      if (!showLabels) labelDefs.forEach(d => d.el.style.display = 'none');
+    });
+    fsBtn.addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        } else if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else {
+          document.body.classList.toggle('pseudo-fs');
+          resizeRenderer();
+        }
+      } catch {
+        document.body.classList.toggle('pseudo-fs');
+        resizeRenderer();
+      }
+    });
+
+    window.addEventListener('resize', resizeRenderer);
+    window.addEventListener('orientationchange', () => setTimeout(resizeRenderer, 150));
+
+    let last = performance.now();
+    resizeRenderer();
+    updateScene(0);
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      if (playing) {
+        t += dt * 0.35 * parseFloat(speedSel.value);
+        if (t >= 4) { t = 4; playing = false; playBtn.textContent = 'Reproducir'; }
+        slider.value = t;
+        updateScene(t);
+      }
+      controls.update();
+      renderer.render(scene, camera);
+      updateLabels();
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
